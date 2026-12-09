@@ -136,7 +136,10 @@
     tab-size: 4;
   }
   .tabs { display: flex; align-items: center; border-bottom: 1px solid var(--border); background: var(--panel-2); }
-  button.save { margin-left: auto; margin-right: 10px; }
+  button.tab { white-space: nowrap; }
+  .tabs { flex-wrap: wrap; }
+  @media (max-width: 1150px) { button.tab { padding: 10px 9px; font-size: 11.5px; } }
+  button.save { margin-left: auto; margin-right: 10px; white-space: nowrap; }
   button.save:disabled { opacity: 0.5; cursor: not-allowed; }
   .output-body {
     flex: 1;
@@ -168,21 +171,13 @@
   .ok-line { color: var(--ok); }
   .notice-line { color: var(--warn); }
   .error-line { color: #ff6b6b; }
-  footer {
-    padding: 10px 28px;
-    font-size: 11.5px;
-    color: var(--text-dim);
-    border-top: 1px solid var(--border);
-    background: var(--panel-2);
-  }
-  footer code { color: var(--accent-bright); }
 </style>
 </head>
 <body>
 
 <header>
   <div class="brand">THE <span class="dot">REDSTONE</span> LANGUAGE</div>
-  <div class="sub">Online interpreter &amp; MIPS64 translator — mirrors the submitted Flex/Yacc program rule-for-rule</div>
+  <div class="sub">Online interpreter &amp; MIPS64 translator</div>
 </header>
 
 <main>
@@ -204,7 +199,7 @@
       <button class="tab active" data-tab="result">Compiled Result</button>
       <button class="tab" data-tab="mips">MIPS64 Instructions</button>
       <button class="tab" data-tab="binary">Binary &amp; Hex</button>
-      <button id="btn-save" class="save" disabled title="Run a program first">Save .s for EduMIPS64</button>
+      <button id="btn-save" class="save" disabled title="Run a program first, then save the MIPS64 tab as a .s file for EduMIPS64">Save .s</button>
     </div>
     <div class="output-body">
       <div class="panel active" id="panel-result"><pre id="out-result"></pre></div>
@@ -214,12 +209,6 @@
   </section>
 </main>
 
-<footer>
-  MSCSC 103 — Programming Languages and Paradigms, Final Project (Interpreter System). Grammar: <code>Redstone_CFG_v1.0.pdf</code>
-  (unmodified). This page is a JavaScript re-implementation of the same lexer/parser/interpreter/MIPS64 codegen as the
-  submitted Flex + Bison source in <code>FinalProject/src</code>, built only so the language can be demoed live in a browser;
-  the graded deliverable is still the Flex/Yacc program.
-</footer>
 
 <script>
 "use strict";
