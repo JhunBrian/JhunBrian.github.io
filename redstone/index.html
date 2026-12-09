@@ -1,0 +1,796 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Redstone — Online Interpreter</title>
+<style>
+  :root {
+    --bg: #1b1713;
+    --panel: #262019;
+    --panel-2: #302922;
+    --border: #4a3f30;
+    --text: #ece2d0;
+    --text-dim: #b7a98f;
+    --accent: #d1591f;
+    --accent-bright: #ff7a33;
+    --ok: #8fcf6a;
+    --warn: #e8c14a;
+    --mono: "Cascadia Code", "Consolas", "SFMono-Regular", Menlo, monospace;
+    --sans: "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    padding: 18px 28px;
+    border-bottom: 2px solid var(--accent);
+    background: linear-gradient(180deg, #221c15, #1b1713);
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  header .brand {
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    color: var(--accent-bright);
+  }
+  header .brand .dot { color: var(--accent); }
+  header .sub {
+    font-size: 13px;
+    color: var(--text-dim);
+  }
+  main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    padding: 16px;
+    min-height: 0;
+  }
+  @media (max-width: 900px) {
+    main { grid-template-columns: 1fr; }
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    display: flex;
+    flex-direction: column;
+    min-height: 420px;
+    overflow: hidden;
+  }
+  .card-head {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    background: var(--panel-2);
+  }
+  .card-head h2 {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }
+  .toolbar { display: flex; gap: 6px; flex-wrap: wrap; }
+  button {
+    font-family: var(--sans);
+    font-size: 12.5px;
+    padding: 6px 12px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: #3a3025;
+    color: var(--text);
+    cursor: pointer;
+  }
+  button:hover { background: #46392a; }
+  button.primary {
+    background: var(--accent);
+    border-color: var(--accent-bright);
+    color: #1b1713;
+    font-weight: 700;
+  }
+  button.primary:hover { background: var(--accent-bright); }
+  button.tab {
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    color: var(--text-dim);
+    padding: 10px 14px;
+    font-size: 12.5px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  button.tab.active {
+    color: var(--accent-bright);
+    box-shadow: inset 0 -2px 0 var(--accent-bright);
+  }
+  textarea#editor {
+    flex: 1;
+    width: 100%;
+    resize: none;
+    border: none;
+    outline: none;
+    background: #15110d;
+    color: #f2e9d8;
+    font-family: var(--mono);
+    font-size: 13.5px;
+    line-height: 1.5;
+    padding: 14px;
+    tab-size: 4;
+  }
+  .tabs { display: flex; align-items: center; border-bottom: 1px solid var(--border); background: var(--panel-2); }
+  button.save { margin-left: auto; margin-right: 10px; }
+  button.save:disabled { opacity: 0.5; cursor: not-allowed; }
+  .output-body {
+    flex: 1;
+    overflow: auto;
+    background: #0e0c09;
+  }
+  .output-body pre {
+    margin: 0;
+    padding: 16px;
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1.55;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .panel { display: none; height: 100%; }
+  .panel.active { display: block; }
+  .label-chip {
+    display: inline-block;
+    background: var(--warn);
+    color: #241d12;
+    font-weight: 700;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    padding: 2px 8px;
+    border-radius: 4px;
+    margin-bottom: 10px;
+  }
+  .ok-line { color: var(--ok); }
+  .notice-line { color: var(--warn); }
+  .error-line { color: #ff6b6b; }
+  footer {
+    padding: 10px 28px;
+    font-size: 11.5px;
+    color: var(--text-dim);
+    border-top: 1px solid var(--border);
+    background: var(--panel-2);
+  }
+  footer code { color: var(--accent-bright); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">THE <span class="dot">REDSTONE</span> LANGUAGE</div>
+  <div class="sub">Online interpreter &amp; MIPS64 translator — mirrors the submitted Flex/Yacc program rule-for-rule</div>
+</header>
+
+<main>
+  <section class="card">
+    <div class="card-head">
+      <h2>Redstone source (.rds)</h2>
+      <div class="toolbar">
+        <button id="btn-hello">Hello</button>
+        <button id="btn-mining">Mining</button>
+        <button id="btn-demo">Demo</button>
+        <button id="btn-run" class="primary">▶ Run</button>
+      </div>
+    </div>
+    <textarea id="editor" spellcheck="false"></textarea>
+  </section>
+
+  <section class="card">
+    <div class="tabs">
+      <button class="tab active" data-tab="result">Compiled Result</button>
+      <button class="tab" data-tab="mips">MIPS64 Instructions</button>
+      <button class="tab" data-tab="binary">Binary &amp; Hex</button>
+      <button id="btn-save" class="save" disabled title="Run a program first">Save .s for EduMIPS64</button>
+    </div>
+    <div class="output-body">
+      <div class="panel active" id="panel-result"><pre id="out-result"></pre></div>
+      <div class="panel" id="panel-mips"><pre id="out-mips"></pre></div>
+      <div class="panel" id="panel-binary"><pre id="out-binary"></pre></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  MSCSC 103 — Programming Languages and Paradigms, Final Project (Interpreter System). Grammar: <code>Redstone_CFG_v1.0.pdf</code>
+  (unmodified). This page is a JavaScript re-implementation of the same lexer/parser/interpreter/MIPS64 codegen as the
+  submitted Flex + Bison source in <code>FinalProject/src</code>, built only so the language can be demoed live in a browser;
+  the graded deliverable is still the Flex/Yacc program.
+</footer>
+
+<script>
+"use strict";
+
+/* ============================================================
+ * 1. LEXER
+ *    Same terminals/lexical rules as lexer.l (Redstone_CFG_v1.0.pdf
+ *    sections 2.2, 3.8, 3.9): keywords, relops, NUMBER, IDENTIFIER,
+ *    TEXT, single-char punctuation, '#' comments, whitespace skipped.
+ * ============================================================ */
+class RedstoneError extends Error {
+  constructor(message, line) {
+    super(message);
+    this.line = line;
+  }
+}
+
+const KEYWORDS = {
+  spawn: "SPAWN", place: "PLACE", stack: "STACK", chat: "CHAT",
+  observe: "OBSERVE", repeat: "REPEAT", and: "AND", or: "OR"
+};
+
+function tokenize(src) {
+  const tokens = [];
+  let i = 0, line = 1;
+  const n = src.length;
+  const isDigit = c => c >= "0" && c <= "9";
+  const isAlpha = c => (c >= "a" && c <= "z") || (c >= "A" && c <= "Z") || c === "_";
+  const isAlnum = c => isAlpha(c) || isDigit(c);
+
+  while (i < n) {
+    const c = src[i];
+    if (c === "\n") { line++; i++; continue; }
+    if (c === " " || c === "\t" || c === "\r") { i++; continue; }
+    if (c === "#") { while (i < n && src[i] !== "\n") i++; continue; }
+
+    if (isDigit(c)) {
+      const start = i;
+      while (i < n && isDigit(src[i])) i++;
+      tokens.push({ type: "NUMBER", value: parseInt(src.slice(start, i), 10), line });
+      continue;
+    }
+
+    if (isAlpha(c)) {
+      const start = i;
+      while (i < n && isAlnum(src[i])) i++;
+      const word = src.slice(start, i);
+      tokens.push({ type: KEYWORDS[word] || "IDENTIFIER", value: word, line });
+      continue;
+    }
+
+    if (c === '"') {
+      const start = i + 1;
+      i++;
+      while (i < n && src[i] !== '"' && src[i] !== "\n") i++;
+      const text = src.slice(start, i);
+      if (src[i] === '"') i++;
+      tokens.push({ type: "TEXT", value: text, line });
+      continue;
+    }
+
+    if (c === "=" && src[i + 1] === "=") { tokens.push({ type: "EQ", value: "==", line }); i += 2; continue; }
+    if (c === "!" && src[i + 1] === "=") { tokens.push({ type: "NE", value: "!=", line }); i += 2; continue; }
+    if (c === "<" && src[i + 1] === "=") { tokens.push({ type: "LE", value: "<=", line }); i += 2; continue; }
+    if (c === ">" && src[i + 1] === "=") { tokens.push({ type: "GE", value: ">=", line }); i += 2; continue; }
+
+    if ("-+*/(){};,=<>".includes(c)) { tokens.push({ type: c, value: c, line }); i++; continue; }
+
+    throw new RedstoneError(`Invalid Character '${c}'`, line);
+  }
+  tokens.push({ type: "EOF", value: null, line });
+  return tokens;
+}
+
+/* ============================================================
+ * 2. PARSER
+ *    Hand-written recursive-descent parser for the same grammar as
+ *    parser.y, one function per CFG non-terminal. Left-recursive
+ *    rules (expression/term, condition/and_condition) become the
+ *    standard "parse one, then loop while the operator matches"
+ *    shape -- the parse trees it builds are the same shape a
+ *    bottom-up (yacc/bison) parser for this grammar would build.
+ * ============================================================ */
+function parseProgram(tokens) {
+  let pos = 0;
+  const peek = () => tokens[pos];
+  const peekType = () => tokens[pos].type;
+  function expect(type) {
+    if (tokens[pos].type !== type) {
+      throw new RedstoneError(`expected ${type} but found '${tokens[pos].value ?? "end of file"}'`, tokens[pos].line);
+    }
+    return tokens[pos++];
+  }
+
+  function placeStatement() {
+    expect("PLACE");
+    const idTok = expect("IDENTIFIER");
+    expect("STACK");
+    expect(";");
+    return { tag: "DECL", name: idTok.value, line: idTok.line };
+  }
+
+  function block() {
+    expect("{");
+    const stmts = [];
+    while (peekType() !== "}") stmts.push(statement());
+    expect("}");
+    return { tag: "BLOCK", stmts };
+  }
+
+  function statement() {
+    switch (peekType()) {
+      case "IDENTIFIER": return assignStatement();
+      case "CHAT": return chatStatement();
+      case "OBSERVE": return observeStatement();
+      case "REPEAT": return repeatStatement();
+      default:
+        throw new RedstoneError(`unexpected token '${peek().value ?? "end of file"}' (expected a statement)`, peek().line);
+    }
+  }
+
+  function assignStatement() {
+    const idTok = expect("IDENTIFIER");
+    expect("=");
+    const e = expression();
+    expect(";");
+    return { tag: "ASSIGN", name: idTok.value, expr: e, line: idTok.line };
+  }
+
+  function chatItem() {
+    if (peekType() === "TEXT") {
+      const t = tokens[pos++];
+      return { tag: "TEXT", text: t.value };
+    }
+    return expression();
+  }
+
+  function chatStatement() {
+    const kw = expect("CHAT");
+    expect("(");
+    const items = [chatItem()];
+    while (peekType() === ",") { pos++; items.push(chatItem()); }
+    expect(")");
+    expect(";");
+    return { tag: "CHAT", items, line: kw.line };
+  }
+
+  function observeStatement() {
+    const kw = expect("OBSERVE");
+    expect("(");
+    const cond = condition();
+    expect(")");
+    const b = block();
+    return { tag: "OBSERVE", cond, block: b, line: kw.line };
+  }
+
+  function repeatStatement() {
+    const kw = expect("REPEAT");
+    expect("(");
+    const cond = condition();
+    expect(")");
+    const b = block();
+    return { tag: "REPEAT", cond, block: b, line: kw.line };
+  }
+
+  function condition() {
+    let left = andCondition();
+    while (peekType() === "OR") { pos++; left = { tag: "OR", l: left, r: andCondition() }; }
+    return left;
+  }
+
+  function andCondition() {
+    let left = comparison();
+    while (peekType() === "AND") { pos++; left = { tag: "AND", l: left, r: comparison() }; }
+    return left;
+  }
+
+  const REL = { EQ: "REL_EQ", NE: "REL_NE", "<": "REL_LT", ">": "REL_GT", LE: "REL_LE", GE: "REL_GE" };
+
+  function comparison() {
+    const left = expression();
+    const op = peekType();
+    if (!(op in REL)) {
+      throw new RedstoneError(`expected a comparison operator (== != < > <= >=)`, peek().line);
+    }
+    pos++;
+    const right = expression();
+    return { tag: "CMP", op: REL[op], l: left, r: right };
+  }
+
+  function expression() {
+    let left = term();
+    while (peekType() === "+" || peekType() === "-") {
+      const op = tokens[pos++].type;
+      left = { tag: "BINOP", op, l: left, r: term() };
+    }
+    return left;
+  }
+
+  function term() {
+    let left = factor();
+    while (peekType() === "*" || peekType() === "/") {
+      const op = tokens[pos++].type;
+      left = { tag: "BINOP", op, l: left, r: factor() };
+    }
+    return left;
+  }
+
+  function factor() {
+    if (peekType() === "(") {
+      pos++;
+      const e = expression();
+      expect(")");
+      return e;
+    }
+    if (peekType() === "IDENTIFIER") { const t = tokens[pos++]; return { tag: "ID", name: t.value }; }
+    if (peekType() === "NUMBER") { const t = tokens[pos++]; return { tag: "NUM", value: t.value }; }
+    throw new RedstoneError(`expected an expression`, peek().line);
+  }
+
+  expect("SPAWN"); expect("("); expect(")"); expect("{");
+  const decls = [];
+  while (peekType() === "PLACE") decls.push(placeStatement());
+  const stmts = [];
+  while (peekType() !== "}") stmts.push(statement());
+  expect("}");
+  expect("EOF");
+  return { tag: "PROGRAM", decls, stmts };
+}
+
+/* ============================================================
+ * 3. INTERPRETER
+ *    Same semantics and same NOTICE/line-number messages as
+ *    interpreter.c, so the two implementations agree.
+ * ============================================================ */
+const MAX_LOOP_ITERATIONS = 1000000;
+
+function interpret(program) {
+  let buf = "";
+  const append = s => { buf += s; };
+  const sym = new Map();
+
+  for (const d of program.decls) {
+    if (sym.has(d.name)) {
+      append(`NOTICE line ${d.line}: '${d.name}' is already declared; ignoring the repeated place statement.\n`);
+    } else {
+      sym.set(d.name, 0);
+    }
+  }
+
+  function evalExpr(e) {
+    switch (e.tag) {
+      case "NUM": return e.value;
+      case "ID":
+        if (!sym.has(e.name)) {
+          append(`NOTICE: '${e.name}' was never declared with 'place'; treating it as 0.\n`);
+          return 0;
+        }
+        return sym.get(e.name);
+      case "BINOP": {
+        const l = evalExpr(e.l), r = evalExpr(e.r);
+        switch (e.op) {
+          case "+": return l + r;
+          case "-": return l - r;
+          case "*": return l * r;
+          case "/":
+            if (r === 0) { append("NOTICE: division by zero; using 0 for that result.\n"); return 0; }
+            return Math.trunc(l / r);
+        }
+      }
+    }
+  }
+
+  function evalCond(c) {
+    switch (c.tag) {
+      case "CMP": {
+        const l = evalExpr(c.l), r = evalExpr(c.r);
+        switch (c.op) {
+          case "REL_EQ": return l === r;
+          case "REL_NE": return l !== r;
+          case "REL_LT": return l < r;
+          case "REL_GT": return l > r;
+          case "REL_LE": return l <= r;
+          case "REL_GE": return l >= r;
+        }
+      }
+      case "AND": return evalCond(c.l) && evalCond(c.r);
+      case "OR": return evalCond(c.l) || evalCond(c.r);
+    }
+  }
+
+  function execBlock(b) { for (const s of b.stmts) execStmt(s); }
+
+  function execStmt(s) {
+    switch (s.tag) {
+      case "ASSIGN": {
+        const v = evalExpr(s.expr);
+        if (!sym.has(s.name)) {
+          append(`NOTICE line ${s.line}: '${s.name}' was never declared with 'place'; declaring it now.\n`);
+        }
+        sym.set(s.name, v);
+        break;
+      }
+      case "CHAT": {
+        for (const item of s.items) {
+          if (item.tag === "TEXT") append(item.text);
+          else append(String(evalExpr(item)));
+        }
+        append("\n");
+        break;
+      }
+      case "OBSERVE":
+        if (evalCond(s.cond)) execBlock(s.block);
+        break;
+      case "REPEAT": {
+        let guard = 0;
+        while (evalCond(s.cond)) {
+          execBlock(s.block);
+          if (++guard >= MAX_LOOP_ITERATIONS) {
+            append(`NOTICE line ${s.line}: 'repeat' stopped after ${MAX_LOOP_ITERATIONS} iterations (its condition never became false).\n`);
+            break;
+          }
+        }
+        break;
+      }
+    }
+  }
+
+  for (const s of program.stmts) execStmt(s);
+  return buf;
+}
+
+/* ============================================================
+ * 4. MIPS64 CODE GENERATOR
+ *    Same register convention and same standard MIPS64 opcode/funct
+ *    table as mips.c (SPECIAL=0x00, DADDIU=0x19, LD=0x37, SD=0x3F;
+ *    funct DADDU=0x2D, DSUBU=0x2F, DMULT=0x1C, DDIV=0x1E, MFLO=0x12).
+ * ============================================================ */
+const OP_DADDIU = 0x19, OP_LD = 0x37, OP_SD = 0x3F;
+const FN_DADDU = 0x2D, FN_DSUBU = 0x2F, FN_DMULT = 0x1C, FN_DDIV = 0x1E, FN_MFLO = 0x12, FN_SYSCALL = 0x0C;
+
+function encItype(op, rs, rt, imm16) {
+  return (((op & 0x3F) << 26) | ((rs & 0x1F) << 21) | ((rt & 0x1F) << 16) | (imm16 & 0xFFFF)) >>> 0;
+}
+function encRtype(rs, rt, rd, funct) {
+  return (((rs & 0x1F) << 21) | ((rt & 0x1F) << 16) | ((rd & 0x1F) << 11) | (funct & 0x3F)) >>> 0;
+}
+
+function generateMips(program) {
+  let asmBuf = "", binBuf = "";
+  function emit(bits, text) {
+    asmBuf += "\t" + text + "\n";
+    binBuf += bits.toString(2).padStart(32, "0") + " | " + bits.toString(16).toUpperCase().padStart(8, "0") + "\n";
+  }
+
+  const offsets = new Map();
+  let nextOffset = 0;
+
+  asmBuf += "\t.data\n";
+  for (const d of program.decls) {
+    if (offsets.has(d.name)) continue; /* mirrors interpreter: repeated place is ignored */
+    offsets.set(d.name, nextOffset);
+    asmBuf += `${d.name}:\t.word\t0\t\t; offset ${nextOffset}\n`;
+    nextOffset += 8;
+  }
+  asmBuf += "\n\t.code\n";
+
+  let nextReg = 1;
+
+  function genExpr(e) {
+    if (nextReg > 31) throw new RedstoneError("expression needs more than 31 temp registers", e.line || 0);
+    switch (e.tag) {
+      case "NUM": {
+        const r = nextReg++;
+        emit(encItype(OP_DADDIU, 0, r, e.value), `daddiu r${r}, r0, #${e.value}`);
+        return r;
+      }
+      case "ID": {
+        const r = nextReg++;
+        if (!offsets.has(e.name)) { asmBuf += `\t; '${e.name}' was never declared with 'place'; treated as address 0\n`; }
+        const off = offsets.get(e.name) ?? 0;
+        emit(encItype(OP_LD, 0, r, off), `ld r${r}, ${e.name}(r0)        ; offset ${off}`);
+        return r;
+      }
+      case "BINOP": {
+        const l = genExpr(e.l);
+        const r = genExpr(e.r);
+        const d = nextReg++;
+        switch (e.op) {
+          case "+": emit(encRtype(l, r, d, FN_DADDU), `daddu r${d}, r${l}, r${r}`); break;
+          case "-": emit(encRtype(l, r, d, FN_DSUBU), `dsubu r${d}, r${l}, r${r}`); break;
+          case "*":
+            emit(encRtype(l, r, 0, FN_DMULT), `dmult r${l}, r${r}`);
+            emit(encRtype(0, 0, d, FN_MFLO), `mflo r${d}`);
+            break;
+          case "/":
+            emit(encRtype(l, r, 0, FN_DDIV), `ddiv r${l}, r${r}`);
+            emit(encRtype(0, 0, d, FN_MFLO), `mflo r${d}`);
+            break;
+        }
+        return d;
+      }
+    }
+  }
+
+  for (const s of program.stmts) {
+    if (s.tag === "ASSIGN") {
+      nextReg = 1;
+      let r;
+      try {
+        r = genExpr(s.expr);
+      } catch (err) {
+        asmBuf += `\t; line ${s.line}: '${s.name} = ...' skipped (${err.message})\n`;
+        continue;
+      }
+      if (!offsets.has(s.name)) {
+        asmBuf += `\t; line ${s.line}: '${s.name}' was never declared with 'place'; skipped\n`;
+        continue;
+      }
+      const off = offsets.get(s.name);
+      emit(encItype(OP_SD, 0, r, off), `sd r${r}, ${s.name}(r0)        ; offset ${off}`);
+    } else if (s.tag === "OBSERVE" || s.tag === "REPEAT") {
+      asmBuf += `\t; line ${s.line}: '${s.tag.toLowerCase()}' block not lowered to MIPS64 branches in this version -- still interpreted normally\n`;
+    }
+  }
+
+  /* end of spawn(): EduMIPS64 programs stop with syscall 0 */
+  emit(encRtype(0, 0, 0, FN_SYSCALL), "syscall 0");
+
+  return { asm: asmBuf, bin: binBuf };
+}
+
+/* ============================================================
+ * 5. UI WIRING
+ * ============================================================ */
+const SAMPLES = {
+  hello: `# hello.rds
+spawn() {
+    chat("Hello, Overworld!");
+}
+`,
+  mining: `# mining.rds - counts cobblestone mined over 5 trips
+spawn() {
+    place trip stack;
+    place cobble stack;
+    trip = 1;
+    cobble = 0;
+    repeat (trip <= 5) {
+        cobble = cobble + trip * 20;
+        observe (cobble >= 64 and cobble < 128) {
+            chat("First full stack on trip ", trip);
+        }
+        trip = trip + 1;
+    }
+    chat("Full stacks: ", cobble / 64, " after ", trip - 1, " trips");
+}
+`,
+  demo: `# demo.rds - exercises every feature in Redstone_CFG_v1.0.pdf
+spawn() {
+    place a stack;
+    place b stack;
+    place total stack;
+    place i stack;
+
+    a = 10;
+    b = 3;
+    total = (a + b) * 2 - 4;
+    chat("a = ", a, ", b = ", b, ", total = ", total);
+
+    observe (total == 22) {
+        chat("total is exactly 22, as expected");
+    }
+
+    observe (a > b and total != 0) {
+        chat("a is bigger than b, and total is not zero");
+    }
+
+    observe (a < b or total >= 20) {
+        chat("at least one side of this OR is true");
+    }
+
+    i = 1;
+    repeat (i <= 4) {
+        chat("i = ", i, ", i*i = ", i * i);
+        i = i + 1;
+    }
+
+    chat("division check: 7 / 2 = ", 7 / 2);
+}
+`
+};
+
+const editor = document.getElementById("editor");
+const outResult = document.getElementById("out-result");
+const outMips = document.getElementById("out-mips");
+const outBinary = document.getElementById("out-binary");
+const saveBtn = document.getElementById("btn-save");
+let lastMips = "";
+
+saveBtn.addEventListener("click", () => {
+  if (!lastMips) return;
+  const blob = new Blob(["; Generated by the Redstone online interpreter\n" + lastMips], { type: "text/plain" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "redstone_program.s";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+
+editor.value = SAMPLES.mining;
+
+document.getElementById("btn-hello").addEventListener("click", () => editor.value = SAMPLES.hello);
+document.getElementById("btn-mining").addEventListener("click", () => editor.value = SAMPLES.mining);
+document.getElementById("btn-demo").addEventListener("click", () => editor.value = SAMPLES.demo);
+
+document.querySelectorAll(".tab").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
+    document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+    btn.classList.add("active");
+    document.getElementById("panel-" + btn.dataset.tab).classList.add("active");
+  });
+});
+
+function esc(s) {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function colorizeResult(text) {
+  return text.split("\n").map(line => {
+    if (line.startsWith("NOTICE")) return `<span class="notice-line">${esc(line)}</span>`;
+    return esc(line);
+  }).join("\n");
+}
+
+function run() {
+  const src = editor.value;
+  try {
+    const tokens = tokenize(src);
+    const program = parseProgram(tokens);
+
+    const trace = interpret(program);
+    outResult.innerHTML = '<span class="label-chip">COMPILED RESULT</span>\n=== PARSER ===\n' + colorizeResult(trace) + '\n<span class="label-chip">END OF COMPILED RESULT</span>';
+
+    const { asm, bin } = generateMips(program);
+    lastMips = asm;
+    saveBtn.disabled = false;
+    saveBtn.title = "Download the MIPS64 tab as a .s file for EduMIPS64";
+    outMips.innerHTML = '<span class="label-chip">MIPS64 INSTRUCTIONS</span>\n' + esc(asm) + '\n<span class="label-chip">END OF MIPS64 INSTRUCTIONS</span>';
+    outBinary.innerHTML = '<span class="label-chip">MIPS64 INSTRUCTIONS (binary | hex)</span>\n' + esc(bin) + '\n<span class="label-chip">END OF MIPS64 INSTRUCTIONS</span>';
+  } catch (err) {
+    const line = err instanceof RedstoneError ? err.line : "?";
+    const msg = `<span class="error-line">ERROR LINE ${line}: ${esc(err.message)}</span>`;
+    outResult.innerHTML = '<span class="label-chip">COMPILED RESULT</span>\n' + msg;
+    outMips.innerHTML = "";
+    lastMips = "";
+    saveBtn.disabled = true;
+    outBinary.innerHTML = "";
+  }
+  document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
+  document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+  document.querySelector('.tab[data-tab="result"]').classList.add("active");
+  document.getElementById("panel-result").classList.add("active");
+}
+
+document.getElementById("btn-run").addEventListener("click", run);
+
+/* run the default sample once on load so the page never opens empty */
+run();
+</script>
+</body>
+</html>
